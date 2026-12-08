@@ -6,6 +6,7 @@ wcache*.json
 # 整理时把杂物统一移入 _local/, 只移动不删除, 可随时取回
 _local/
 *.bin
+!micropython/board_fonts.bin
 *.log
 *.tmp
 .tmp_pkg/
