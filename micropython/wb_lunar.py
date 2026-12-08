@@ -1,4 +1,6 @@
 # wb_lunar.py —— 农历(1900-2100), 取自 epd_info_clock.py(已与 lunardate 全量校验)
+from math import sin as _sin
+
 LUNAR_INFO = (
 0x4bd8,0x4ae0,0xa570,0x54d5,0xd260,0xd950,0x16554,0x56a0,0x9ad0,0x55d2,
 0x4ae0,0xa5b6,0xa4d0,0xd250,0x1d255,0xb540,0xd6a0,0xada2,0x95b0,0x14977,
@@ -111,3 +113,54 @@ def lunar_str(y, m, d):
         return ""
     ly, lm, ld, leap, lflag = r
     return "农历" + ("闰" if lflag else "") + LMONTHS[lm - 1] + "月" + lunar_day_str(ld)
+
+
+# ---------------- 节气(太阳视黄经) ----------------
+TERMS = ("小寒", "大寒", "立春", "雨水", "惊蛰", "春分", "清明", "谷雨",
+         "立夏", "小满", "芒种", "夏至", "小暑", "大暑", "立秋", "处暑",
+         "白露", "秋分", "寒露", "霜降", "立冬", "小雪", "大雪", "冬至")
+
+
+def _jd0(y, m, d):
+    """公历 0 时的儒略日"""
+    a = (14 - m) // 12
+    yy = y + 4800 - a
+    mm = m + 12 * a - 3
+    return d + (153 * mm + 2) // 5 + 365 * yy + yy // 4 - yy // 100 + yy // 400 - 32045 - 0.5
+
+
+def _sun_lon(jd):
+    """太阳视黄经(度) —— Meeus 第 25 章低精度式, 误差约 0.01°(≈15 分钟)"""
+    t = (jd - 2451545.0) / 36525.0
+    l0 = 280.46646 + 36000.76983 * t + 0.0003032 * t * t
+    m = 0.0174532925 * (357.52911 + 35999.05029 * t - 0.0001537 * t * t)
+    c = ((1.914602 - 0.004817 * t - 0.000014 * t * t) * _sin(m)
+         + (0.019993 - 0.000101 * t) * _sin(2 * m) + 0.000289 * _sin(3 * m))
+    om = 0.0174532925 * (125.04 - 1934.136 * t)
+    return (l0 + c - 0.00569 - 0.00478 * _sin(om)) % 360
+
+
+def _ymd(days):
+    """自 1970-01-01 的天数 -> (y, m, d)"""
+    z = days + 719468
+    era = (z if z >= 0 else z - 146096) // 146097
+    doe = z - era * 146097
+    yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+    y = yoe + era * 400
+    doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+    mp = (5 * doy + 2) // 153
+    d = doy - (153 * mp + 2) // 5 + 1
+    m = mp + (3 if mp < 10 else -9)
+    return (y + 1 if m <= 2 else y), m, d
+
+
+def jieqi(y, m, d):
+    """当天如果是节气则返回名称, 否则返回空串"""
+    for k in ((m - 1) * 2, (m - 1) * 2 + 1):
+        tgt = (285 + 15 * k) % 360
+        jd = _jd0(y, m, 6 if k % 2 == 0 else 21)
+        for _ in range(6):                       # 牛顿迭代求太阳黄经过 tgt 的时刻
+            jd += ((tgt - _sun_lon(jd) + 180) % 360 - 180) / 0.98564736
+        if _ymd(int(jd - 2440587.5 + 0.3333333)) == (y, m, d):   # 换算到东八区日期
+            return TERMS[k]
+    return ""

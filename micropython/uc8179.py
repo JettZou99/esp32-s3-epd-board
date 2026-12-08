@@ -105,12 +105,16 @@ class EPD:
         # 整屏刷新, 需先 init_fast() / init_part()
         return self.show_window(buf, 0, 0, self.W - 1, self.H - 1)
 
-    def show_window(self, buf, x0, y0, x1, y1):
+    def show_window(self, buf, x0, y0, x1, y1, old=None):
         # 局部刷新: buf 只含窗口区数据, 宽需按 8 像素对齐(每行 (x1-x0+1)/8 字节)
+        # old: 该窗口"屏上当前画面"的同尺寸数据。连续局刷同一区域时必须提供,
+        #      否则 OLD 平面(0x10)仍是更早的画面, 由黑转白的像素不会被驱动(残留)。
         self.set_window(x0, y0, x1, y1)
         self.cmd(0x50, b"\xa9\x07")
         t0 = time.ticks_ms()
-        self.cmd(0x13, buf)                # 只发 NEW 平面
+        if old is not None:
+            self.cmd(0x10, old)            # OLD 平面
+        self.cmd(0x13, buf)                # NEW 平面
         self.cmd(0x12)
         time.sleep_ms(100)
         self.wait_busy("refresh")
